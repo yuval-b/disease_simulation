@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>micro:bit Outbreak</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="vendor/chart.umd.min.js"></script>
+<script src="vendor/d3.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>micro:bit Outbreak</h1>
+  <nav role="tablist">
+    <button role="tab" data-tab="setup" aria-selected="true">1. Setup</button>
+    <button role="tab" data-tab="live">2. Live</button>
+    <button role="tab" data-tab="whatif">3. What if…?</button>
+  </nav>
+  <span id="conn-pill" class="pill off">Not connected</span>
+</header>
+
+<main>
+<!-- ================= SETUP ================= -->
+<section id="tab-setup" class="tab">
+  <div class="grid2">
+    <div class="card">
+      <h2>Connect</h2>
+      <p>Plug the <b>gateway</b> micro:bit into this computer, then connect. Needs Chrome or Edge.</p>
+      <div class="row">
+        <button id="btn-connect" class="primary">Connect gateway</button>
+        <button id="btn-disconnect" hidden>Disconnect</button>
+      </div>
+      <p id="serial-warning" class="warn" hidden>This browser can't talk to micro:bits over USB. Use Chrome or Edge on a laptop. Demo mode still works.</p>
+      <details>
+        <summary>No micro:bits handy? Try demo mode</summary>
+        <div class="row">
+          <label>Simulated students <input id="demo-n" type="number" min="2" max="60" value="20"></label>
+          <button id="btn-demo">Start demo</button>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Contact distance</h2>
+      <p>Two students hold their micro:bits about the distance you want to count as "close" (e.g. 1.5 m). Read the signal and use it as the threshold.</p>
+      <div class="row">
+        <label>micro:bit <select id="cal-a"></select></label>
+        <label>and <select id="cal-b"></select></label>
+      </div>
+      <p class="big-readout" id="cal-readout">–</p>
+      <button id="btn-cal-use" disabled>Use this as the contact threshold</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row space">
+      <h2>micro:bits <span id="dev-count" class="muted"></span></h2>
+      <button id="btn-renumber" title="Every micro:bit forgets its number and asks again">Re-number all</button>
+    </div>
+    <p class="muted">Switch the student micro:bits on. Each one shows <b>?</b> until it gets a number, then scrolls it. Press button A on a micro:bit to see its number again.</p>
+    <div id="dev-grid" class="dev-grid"></div>
+  </div>
+
+  <div class="card">
+    <h2>Disease settings for the live game</h2>
+    <div id="params-live"></div>
+  </div>
+</section>
+
+<!-- ================= LIVE ================= -->
+<section id="tab-live" class="tab" hidden>
+  <div class="row space controls">
+    <div class="row">
+      <button id="btn-start" class="primary">▶ Start outbreak</button>
+      <button id="btn-pause" disabled>❚❚ Pause</button>
+      <button id="btn-stop" disabled>■ Stop &amp; save</button>
+      <span id="clock" class="clock">Day 0.0</span>
+    </div>
+    <div class="row">
+      <span class="muted">micro:bit screens:</span>
+      <div class="seg" id="mode-seg" role="radiogroup" aria-label="What the micro:bits show">
+        <button data-mode="0" aria-checked="true" role="radio">Show state</button>
+        <button data-mode="1" aria-checked="false" role="radio">Symptoms only</button>
+        <button data-mode="2" aria-checked="false" role="radio">Hidden</button>
+      </div>
+      <button id="btn-reveal">Reveal!</button>
+      <button id="btn-clear" title="Stop showing disease states on the micro:bits">Clear screens</button>
+    </div>
+  </div>
+  <p id="live-msg" class="msg" hidden></p>
+
+  <div class="tiles" id="live-tiles"></div>
+
+  <div class="grid-live">
+    <div class="card chart-card"><canvas id="live-chart" aria-label="Number of people in each group over time"></canvas></div>
+    <div class="card">
+      <h2>Everyone</h2>
+      <div id="live-grid" class="dev-grid small"></div>
+      <p class="muted legend-note">Each square is a micro:bit. The thick outline marks patient zero.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WHAT IF ================= -->
+<section id="tab-whatif" class="tab" hidden>
+  <div class="grid-whatif">
+    <div class="card">
+      <h2>Session</h2>
+      <select id="session-select"></select>
+      <div class="row">
+        <label class="filebtn">Open file… <input id="session-file" type="file" accept=".json,application/json" hidden></label>
+        <button id="btn-download">Download</button>
+        <button id="btn-delete">Delete</button>
+      </div>
+      <p id="session-info" class="muted"></p>
+      <h2>Change the disease</h2>
+      <div id="params-replay"></div>
+      <div class="row">
+        <label>Runs <input id="runs" type="number" min="1" max="1000" value="200"></label>
+        <label class="check"><input id="keep-p0" type="checkbox"> Same patient zero as live</label>
+      </div>
+      <div class="row">
+        <button id="btn-run" class="primary">Run simulations</button>
+        <button id="btn-reset-params">Back to live settings</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="tiles" id="replay-tiles"></div>
+      <div class="card">
+        <div class="row space">
+          <div class="row">
+            <span class="muted">Show:</span>
+            <div class="seg" id="key-seg" role="radiogroup" aria-label="Which group to plot">
+              <button data-key="S" role="radio" aria-checked="false">Healthy</button>
+              <button data-key="E" role="radio" aria-checked="false">Exposed</button>
+              <button data-key="I" role="radio" aria-checked="true">Infectious</button>
+              <button data-key="R" role="radio" aria-checked="false">Recovered</button>
+            </div>
+          </div>
+          <div class="row">
+            <button id="btn-pin" title="Keep this result on the chart to compare with the next one">📌 Keep for comparison</button>
+            <button id="btn-unpin" hidden>Clear kept</button>
+          </div>
+        </div>
+        <div class="chart-card"><canvas id="band-chart" aria-label="Simulated number of people over time: median and 10 to 90 percent range"></canvas></div>
+        <details><summary>Show as a table</summary><div id="band-table" class="table-wrap"></div></details>
+      </div>
+
+      <div class="card">
+        <div class="row space">
+          <h2>Who met whom</h2>
+          <div class="row">
+            <label>Colour by <select id="net-run">
+              <option value="live">what happened live</option>
+              <option value="sim">a simulated run</option>
+            </select></label>
+            <button id="btn-reroll" hidden>🎲 Another run</button>
+          </div>
+        </div>
+        <div class="net-wrap" id="net"><div id="net-tip" class="tip" hidden></div></div>
+        <div class="row">
+          <button id="btn-play" aria-label="Play">▶</button>
+          <input id="net-step" type="range" min="0" max="0" value="0" aria-label="Time">
+          <span id="net-day" class="muted">Day 0</span>
+        </div>
+        <p class="muted">Grey lines: time spent close together (thicker means longer). Black arrows: who infected whom. Drag circles to untangle.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

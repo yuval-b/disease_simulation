@@ -1,0 +1,10 @@
+{
+    "name": "outbreak-player",
+    "description": "micro:bit Outbreak - player",
+    "dependencies": {
+        "core": "*",
+        "radio": "*"
+    },
+    "files": ["main.ts", "README.md"],
+    "preferredEditor": "tsprj"
+}

@@ -1,0 +1,10 @@
+{
+    "name": "outbreak-gateway",
+    "description": "micro:bit Outbreak - gateway",
+    "dependencies": {
+        "core": "*",
+        "radio": "*"
+    },
+    "files": ["main.ts", "README.md"],
+    "preferredEditor": "tsprj"
+}

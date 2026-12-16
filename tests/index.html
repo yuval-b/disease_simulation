@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Engine tests</title>
+<style>body{font:14px system-ui;margin:2rem} .pass{color:#1a7f37} .fail{color:#c62828}</style></head>
+<body>
+<h1>Engine tests</h1>
+<ul id="out"></ul>
+<p id="summary"></p>
+<script type="module">
+import { tests } from './model.tests.js';
+const out = document.getElementById('out');
+let pass = 0, fail = 0;
+for (const [name, fn] of Object.entries(tests)) {
+  const li = document.createElement('li');
+  try { fn(); li.className = 'pass'; li.textContent = '✓ ' + name; pass++; }
+  catch (e) { li.className = 'fail'; li.textContent = '✗ ' + name + ': ' + e.message; fail++; }
+  out.appendChild(li);
+}
+document.getElementById('summary').textContent = `${pass} passed, ${fail} failed`;
+window.testResult = { pass, fail };
+</script>
+</body>
+</html>
