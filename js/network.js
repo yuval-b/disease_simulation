@@ -2,6 +2,7 @@
 /* global d3 */
 import { COLORS, NAMES } from './charts.js';
 import { STATE_KEYS as KEYS, V } from './model.js';
+import { ledPicture } from './leds.js';
 
 const INK = '#e6eef3', SURFACE = '#111c26';
 
@@ -47,6 +48,9 @@ export function makeNetwork(container, tooltip) {
       const g = enter.append('g').attr('class', 'node');
       g.append('rect').attr('x', -13).attr('y', -13).attr('width', 26).attr('height', 26);
       g.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em').attr('font-size', 12).attr('font-weight', 700).attr('fill', '#0a1219');
+      const badge = g.append('g').attr('class', 'mask').attr('transform', 'translate(5,-19)');
+      badge.append('rect').attr('width', 15).attr('height', 15).attr('rx', 3);
+      badge.append('g').html(ledPicture('mask')).select('svg').attr('width', 15).attr('height', 15); // CSS can't size an SVG inside an SVG
       return g;
     });
     nodeSel.select('text').text(d => d.id);
@@ -79,6 +83,8 @@ export function makeNetwork(container, tooltip) {
   function setRun(newRun, step) {
     run = newRun;
     const status = run.statusHistory[Math.min(step, run.statusHistory.length - 1)];
+    const masked = run.maskHistory[Math.min(step, run.maskHistory.length - 1)];
+    nodeSel?.select('.mask').attr('display', d => masked[d.id] ? null : 'none');
     nodeSel?.select('rect')
       .attr('rx', d => status[d.id] === V ? 4 : 13) // vaccinated people are squares, everyone else circles
       .attr('fill', d => status[d.id] >= 0 ? COLORS[KEYS[status[d.id]]] : '#4a5c69')
@@ -98,6 +104,7 @@ export function makeNetwork(container, tooltip) {
     if (run) {
       const status = run.statusHistory[Math.min(currentStep, run.statusHistory.length - 1)][d.id];
       if (status >= 0) html += `<br>Now: ${NAMES[KEYS[status]]}`;
+      if (run.maskHistory[Math.min(currentStep, run.maskHistory.length - 1)][d.id]) html += ', wearing a mask';
       if (run.patientZero.includes(d.id)) html += '<br>Started infected (patient zero)';
       const t = run.transmissions.find(t => t.to === d.id && t.step < currentStep);
       if (t) html += `<br>Caught it from ${t.from}`;

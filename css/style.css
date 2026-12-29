@@ -159,6 +159,9 @@ th, td { padding: .25rem .6rem; border-bottom: 1px solid var(--line); text-align
 .net-wrap { position: relative; border: 1px solid var(--line); border-radius: 8px; }
 .net-wrap svg { width: 100%; height: auto; display: block; }
 .net-wrap g.node { cursor: grab; }
+.net-wrap .mask rect { fill: var(--bg); }
+.net-wrap .mask .leds .lit { fill: var(--text); }
+.net-wrap .mask .leds .unlit { fill: none; }
 #net-step { flex: 1; }
 .tip {
   position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--line);

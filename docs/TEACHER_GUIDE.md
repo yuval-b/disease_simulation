@@ -106,7 +106,7 @@ Open the **What if…?** tab. It loads the game you just played. Under each sett
 - **Tiles:** people infected, the biggest number sick at once, the peak day, how many people patient zero infected, and how often the outbreak fizzled out.
 - **Interventions:** untick something you did live to see what would have happened without it, or add new ones on any day. Added ones pick different random people in every run.
 - **📌 Keep for comparison:** keeps the current result on the chart, then change a setting and run again.
-- **Who met whom:** the contact network. Thicker grey lines mean more time together. White arrows show who infected whom, and squares are vaccinated people. Use the slider or ▶ to watch it spread; hover over a circle for details.
+- **Who met whom:** the contact network. Thicker grey lines mean more time together. White arrows show who infected whom, squares are vaccinated people, and a small badge marks people wearing a mask. Use the slider or ▶ to watch it spread; hover over a circle for details.
 
 ### Coming back to a simulation later
 Simulations are saved **in this browser on this laptop**. Pick one by name in "What if…?", where you can also rename it. To use one on **another computer**, such as at a school after you have left:

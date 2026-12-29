@@ -144,6 +144,14 @@ export const tests = {
     }
   },
 
+  'mask history follows masks going on and off'() {
+    const s = completeSession(5, 20);
+    s.events = [{ step: 5, type: 'mask', ids: [2, 3] }, { step: 12, type: 'unmask', ids: [3] }];
+    const { maskHistory } = runSimulation(s, P(), { seed: 1 });
+    const wearing = step => ids(5).filter(id => maskHistory[step][id]).join();
+    assert(wearing(4) === '' && wearing(5) === '2,3' && wearing(12) === '2' && wearing(20) === '2', 'wrong people masked');
+  },
+
   're-seeding restarts an outbreak that died out'() {
     const s = completeSession(10, 400);
     s.events = [{ step: 200, type: 'params', changes: { pContact: 0.9 } }, { step: 200, type: 'infect', n: 2 }];

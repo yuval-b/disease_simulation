@@ -179,8 +179,8 @@ export function counts(state) {
 // Run the whole model over a recorded session.
 //   session: { windowSec, startPresent: [ids], windows: [...], events: [...] }
 //   opts:    { seed, patientZero: [ids] | null, events: [...] (instead of the session's own) }
-// Returns { series: [{S,E,I,R,V}], days: [day of each entry], statusHistory, thresholds, transmissions, patientZero }
-// Entry i of series, days and statusHistory is the moment just before window i.
+// Returns { series: [{S,E,I,R,V}], days: [day of each entry], statusHistory, maskHistory, thresholds, transmissions, patientZero }
+// Entry i of series, days, statusHistory and maskHistory is the moment just before window i.
 export function runSimulation(session, params, opts = {}) {
   const rng = makeRng(opts.seed ?? 1);
   const now = { ...params }; // the settings in force; 'params' events change them
@@ -188,7 +188,7 @@ export function runSimulation(session, params, opts = {}) {
   const state = createState();
   addPeople(state, session.startPresent || []);
   const patientZero = seedInfections(state, rng, params.initialInfected, opts.patientZero || null);
-  const series = [], days = [], statusHistory = [], thresholds = [];
+  const series = [], days = [], statusHistory = [], maskHistory = [], thresholds = [];
   let day = 0;
   for (let i = 0; i <= session.windows.length; i++) {
     const isDue = ev => (ev.step !== undefined ? ev.step <= i : ev.day <= day + 1e-9);
@@ -200,13 +200,14 @@ export function runSimulation(session, params, opts = {}) {
     series.push(counts(state));
     days.push(day);
     statusHistory.push(Int8Array.from(state.status));
+    maskHistory.push(Uint8Array.from(state.masked));
     if (i === session.windows.length) break;
     const dtDays = session.windowSec / now.secondsPerDay;
     thresholds.push(now.threshold);
     stepWindow(state, session.windows[i], now, dtDays, rng);
     day += dtDays;
   }
-  return { series, days, statusHistory, thresholds, transmissions: transmissionsOf(state), patientZero, state };
+  return { series, days, statusHistory, maskHistory, thresholds, transmissions: transmissionsOf(state), patientZero, state };
 }
 
 // [{ from, to, step }] for everyone infected by another person.
