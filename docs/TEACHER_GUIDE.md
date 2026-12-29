@@ -77,7 +77,7 @@ The app remembers each micro:bit's number, in this browser on this laptop, so a 
 ### Stepping in during a game
 **Interventions** (Live tab) apply to a number of random people, or to exactly the people you choose by clicking their squares under "Everyone":
 
-- **Vaccinate:** fully protected for the rest of the simulation. Only works on healthy people; anyone already infected is skipped.
+- **Vaccinate:** fully protected for the rest of the simulation. Only healthy people are vaccinated. If you choose someone who isn't healthy, a random healthy person gets that dose instead, and the app tells you who.
 - **Put masks on / Take masks off:** each mask cuts the chance of transmission (by half, unless you change "How much a mask cuts the chance"). If both people wear one, it is cut twice.
 - **Infect:** makes healthy people infectious. Use it to restart an outbreak that has died out; the app tells you when that happens.
 - **Social distancing:** no button needed, just ask people to spread out.
@@ -104,7 +104,9 @@ Open the **What if…?** tab. It loads the game you just played. Under each sett
 - **The shaded band:** where most runs ended up (10–90 %). With only 10 students the band is wide: chance matters a lot in small groups. More micro:bits make it narrower.
 - **The dashed line:** what actually happened live.
 - **Tiles:** people infected, the biggest number sick at once, the peak day, how many people patient zero infected, and how often the outbreak fizzled out.
-- **Interventions:** untick something you did live to see what would have happened without it, or add new ones on any day. Added ones pick different random people in every run.
+- **Interventions:** untick something you did live to see what would have happened without it, or add new ones on any day. **Unselect all live** unticks them all at once. Added ones pick different random people in every run.
+  - Vaccines only ever go to healthy people. If someone you vaccinated live is already infected in a simulated run, a random healthy person gets that dose instead, so the same number of people are protected.
+- **Show days … to …:** zooms the chart and table in on some of the days, such as the first 10. At first the chart ends on the day the live game did, even if the simulated runs last longer; **Show all days** shows the rest. The tiles always cover the whole run.
 - **📌 Keep for comparison:** keeps the current result on the chart, then change a setting and run again.
 - **Who met whom:** the contact network. Thicker grey lines mean more time together. White arrows show who infected whom, squares are vaccinated people, and a small badge marks people wearing a mask. Use the slider or ▶ to watch it spread; hover over a circle for details.
 

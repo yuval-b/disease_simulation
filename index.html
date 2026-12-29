@@ -100,7 +100,7 @@
       <div class="card chart-card"><canvas id="live-chart" aria-label="Number of people in each group over time"></canvas></div>
       <div class="card">
         <h2>Interventions</h2>
-        <p id="who-random">For <input id="who-n" type="number" min="1" max="63" value="5" aria-label="How many people"> random people, or click squares under Everyone to choose who.</p>
+        <p id="who-random">For <input id="who-n" type="number" min="1" max="63" value="5" aria-label="How many people"> random people, or click squares under Everyone to choose who. Vaccinate and Infect only pick healthy people.</p>
         <p id="who-picked" hidden>For <b id="who-ids"></b> <button id="btn-unpick">Clear choice</button></p>
         <div class="row" id="interventions">
           <button data-do="vaccinate" title="Protected for the rest of the simulation. Only works on healthy people.">Vaccinate</button>
@@ -152,6 +152,7 @@
       <p class="muted">Under each setting is what it was in the live game; click that to go back to it. Settings you leave alone follow the live game, including changes made part-way through.</p>
       <div id="params-replay"></div>
       <h2>Interventions</h2>
+      <button id="btn-toggle-all" hidden>Unselect all live</button>
       <ul id="scenario" class="event-log"></ul>
       <div class="row add-intervention">
         <select id="add-type" aria-label="Intervention">
@@ -194,6 +195,12 @@
           </div>
         </div>
         <div class="chart-card"><canvas id="band-chart" aria-label="Simulated number of people over time: median and 10 to 90 percent range"></canvas></div>
+        <div class="row">
+          <label>Show days <input id="view-from" type="number" min="0" step="1" value="0" aria-label="First day shown"></label>
+          <label>to <input id="view-to" type="number" min="0" step="1" aria-label="Last day shown"></label>
+          <button id="btn-view-all" hidden>Show all days</button>
+        </div>
+        <p id="view-note" class="muted legend-note" hidden></p>
         <details><summary>Show as a table</summary><div id="band-table" class="table-wrap"></div></details>
       </div>
 

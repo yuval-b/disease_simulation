@@ -119,7 +119,10 @@ function setLiveParam(key, value) {
 
 // ---------------- Describing changes and interventions ----------------
 const DONE = { vaccinate: 'Vaccinated', mask: 'Masks on', unmask: 'Masks off', infect: 'Infected' };
-const describeIntervention = ev => `${DONE[ev.type]}: ${ev.ids ? ev.ids.join(', ') : `${ev.n} random ${ev.n === 1 ? 'person' : 'people'}`}`;
+const describeIntervention = ev => {
+  const healthy = ev.type === 'vaccinate' || ev.type === 'infect' ? 'healthy ' : '';
+  return `${DONE[ev.type]}: ${ev.ids ? ev.ids.join(', ') : `${ev.n} random ${healthy}${ev.n === 1 ? 'person' : 'people'}`}`;
+};
 
 // One line per change: [{ day, text }], in the order they happened.
 function describeEvents(events, startParams, days) {
@@ -326,7 +329,7 @@ $('#live-grid').addEventListener('click', e => {
 $('#btn-unpick').addEventListener('click', () => { picked.clear(); renderLive(); });
 
 const NOBODY = {
-  vaccinate: 'Nobody was vaccinated: it only works on healthy people.',
+  vaccinate: 'Nobody was vaccinated: there are no healthy people left.',
   infect: 'Nobody was infected: only healthy, unvaccinated people can be.',
   mask: 'They already have masks on.',
   unmask: 'They have no masks to take off.',
@@ -335,10 +338,15 @@ $('#interventions').addEventListener('click', e => {
   const type = e.target.closest('button')?.dataset.do;
   if (!type || !gameOn()) return;
   const who = picked.size ? { ids: [...picked].sort((a, b) => a - b) } : { n: Math.max(1, Math.floor(Number($('#who-n').value)) || 1) };
+  if (type === 'vaccinate' && who.ids) who.n = who.ids.length; // doses for infected people go to healthy people instead
   const ids = game.intervene(type, who);
   const skipped = who.ids?.filter(id => !ids.includes(id)) || [];
-  $('#intervention-result').textContent = !ids.length ? NOBODY[type]
-    : describeIntervention({ type, ids }) + (skipped.length ? `. Skipped ${skipped.join(', ')}.` : '');
+  const instead = who.ids ? ids.filter(id => !who.ids.includes(id)) : [];
+  let note = '';
+  if (ids.length < who.n && (type === 'vaccinate' || type === 'infect')) note = `. Only ${ids.length} healthy ${ids.length === 1 ? 'person was' : 'people were'} left.`;
+  else if (instead.length) note = `. ${instead.join(', ')} instead of ${skipped.join(', ')}, who ${skipped.length === 1 ? 'was' : 'were'} not healthy.`;
+  else if (skipped.length) note = `. Skipped ${skipped.join(', ')}.`;
+  $('#intervention-result').textContent = ids.length ? describeIntervention({ type, ids }) + note : NOBODY[type];
   picked.clear();
   renderLive();
   sendState();
@@ -405,6 +413,7 @@ let liveRun = null;
 let simRun = null;
 let plotKey = 'I';
 let pinned = [];
+let view = null;            // days shown on the chart: { from, to }, 'all', or null for the length of the live game
 // A what-if starts as a copy of the live game, including anything changed part-way through.
 let liveSettings = liveParams; // what the live game started with
 let overrides = {};            // settings changed here. They hold for the whole replay
@@ -436,7 +445,11 @@ function replayParams() { return { ...liveSettings, ...overrides }; }
 function replayEvents() {
   const paramEvents = (current.events || []).filter(ev => ev.type === 'params')
     .map(ev => ({ ...ev, changes: Object.fromEntries(Object.entries(ev.changes).filter(([key]) => !(key in overrides))) }));
-  return [...paramEvents, ...scenario.filter(s => s.on).map(s => s.event)];
+  // Somebody vaccinated live may already be infected in a simulated run. Setting n as well as ids
+  // gives their dose to a random healthy person, so the same number of people are protected.
+  const interventions = scenario.filter(s => s.on)
+    .map(({ event }) => (event.type === 'vaccinate' && event.ids ? { ...event, n: event.ids.length } : event));
+  return [...paramEvents, ...interventions];
 }
 
 function resetToLive() {
@@ -452,8 +465,17 @@ function renderScenario() {
     return s.added ? `<li>${text} <button data-remove="${i}">Remove</button></li>`
       : `<li><label class="check"><input type="checkbox" data-toggle="${i}" ${s.on ? 'checked' : ''}><span>${text} <span class="muted">(live)</span></span></label></li>`;
   }).join('') || '<li class="muted">None in the live game. Add one below.</li>';
+  const live = scenario.filter(s => !s.added);
+  $('#btn-toggle-all').hidden = !live.length;
+  $('#btn-toggle-all').textContent = live.some(s => s.on) ? 'Unselect all live' : 'Select all live';
 }
-$('#scenario').addEventListener('change', e => { scenario[e.target.dataset.toggle].on = e.target.checked; });
+$('#scenario').addEventListener('change', e => { scenario[e.target.dataset.toggle].on = e.target.checked; renderScenario(); });
+$('#btn-toggle-all').addEventListener('click', () => {
+  const live = scenario.filter(s => !s.added);
+  const on = !live.some(s => s.on);
+  live.forEach(s => { s.on = on; });
+  renderScenario();
+});
 $('#scenario').addEventListener('click', e => {
   if (!e.target.dataset.remove) return;
   scenario.splice(Number(e.target.dataset.remove), 1);
@@ -488,6 +510,7 @@ function renderEmptyWhatIf() {
   $('#replay-tiles').innerHTML = '';
   $('#session-name').value = '';
   $('#scenario').innerHTML = '';
+  $('#btn-toggle-all').hidden = true;
 }
 
 $('#session-select').addEventListener('change', e => {
@@ -531,6 +554,7 @@ function loadSession(s) {
   current = s;
   liveSettings = { ...DEFAULT_PARAMS, ...s.params };
   pinned = [];
+  view = null;
   $('#btn-unpin').hidden = true;
   $('#session-name').value = s.name;
   const pop = new Set(s.startPresent);
@@ -606,17 +630,40 @@ document.querySelectorAll('#key-seg button').forEach(btn => btn.addEventListener
   renderBand();
 }));
 
+// Which days the chart and table show. Changing "Real seconds per simulated day" can make the
+// simulated runs last more days than the live game, so by default the chart ends where the live game did.
+function viewRange() {
+  const last = Math.max(...[ensemble, liveRun, ...pinned].map(r => r.days.at(-1)));
+  if (view === 'all') return { from: 0, to: last, last };
+  return { ...(view || { from: 0, to: liveRun.days.at(-1) }), last };
+}
+for (const input of [$('#view-from'), $('#view-to')]) input.addEventListener('change', () => {
+  if (!ensemble) return;
+  const from = Math.max(0, Number($('#view-from').value)), to = Number($('#view-to').value);
+  if (to > from) view = { from, to };
+  renderBand(); // also puts the old values back if these made no sense
+});
+$('#btn-view-all').addEventListener('click', () => { view = 'all'; renderBand(); });
+
 function renderBand() {
   if (!ensemble) return;
   const anyVaccinated = ensemble.band.V.p90.some(v => v > 0) || liveRun.series.some(c => c.V > 0);
   $('#key-seg [data-key="V"]').hidden = !anyVaccinated;
   if (plotKey === 'V' && !anyVaccinated) return $('#key-seg [data-key="I"]').click();
-  bandChart.update({ key: plotKey, band: ensemble.band, days: ensemble.days, runs: ensemble.runs, live: liveRun, pinned });
+  const { from, to, last } = viewRange();
+  bandChart.update({ key: plotKey, band: ensemble.band, days: ensemble.days, runs: ensemble.runs, live: liveRun, pinned, from, to });
+  $('#view-from').value = +from.toFixed(1);
+  $('#view-to').value = +to.toFixed(1);
+  const zoomed = from > 0 || to < last - 1e-6;
+  $('#btn-view-all').hidden = !zoomed;
+  $('#view-note').hidden = !zoomed;
+  $('#view-note').textContent = `The simulated runs last ${ensemble.days.at(-1).toFixed(1)} days. The figures above cover all of them, not just the days shown.`;
+
   // Table view: one row per simulated day.
   const b = ensemble.band[plotKey];
   const stepOfDay = (days, day) => days.findIndex(d => d >= day - 1e-6);
   let rows = '';
-  for (let day = 0; day <= ensemble.days.at(-1) + 1e-6; day++) {
+  for (let day = Math.ceil(from); day <= Math.min(to, ensemble.days.at(-1)) + 1e-6; day++) {
     const i = stepOfDay(ensemble.days, day);
     const live = liveRun.series[stepOfDay(liveRun.days, day)];
     rows += `<tr><td>${day}</td><td>${b.p10[i].toFixed(1)}</td><td>${b.p50[i].toFixed(1)}</td><td>${b.p90[i].toFixed(1)}</td><td>${live ? live[plotKey] : ''}</td></tr>`;

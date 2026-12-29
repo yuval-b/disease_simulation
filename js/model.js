@@ -10,7 +10,8 @@
 // A session can also have "events": things the teacher did part-way through. Each has a type and
 // a time, either `step` (just before that window) or `day`:
 //   { type: 'params', changes: { pContact: 0.3 } }                    change settings from here on
-//   { type: 'vaccinate' | 'mask' | 'unmask' | 'infect', ids: [3, 7] } or `n: 5` for 5 random people
+//   { type: 'vaccinate' | 'mask' | 'unmask' | 'infect', ids: [3, 7] } or `n: 5` for 5 random people.
+// With both, anyone in `ids` it can't apply to is replaced by a random person, to reach n in total.
 
 export const S = 0, E = 1, I = 2, R = 3, V = 4; // V = vaccinated
 export const STATE_KEYS = ['S', 'E', 'I', 'R', 'V'];
@@ -96,11 +97,15 @@ const CAN_APPLY = {
   unmask: (state, id) => state.masked[id] === 1,
 };
 
-// Vaccinate, mask, unmask or infect people. Anyone it can't apply to is skipped.
+// Vaccinate, mask, unmask or infect people. Anyone it can't apply to is never chosen.
 // Returns the ids it was applied to.
 export function applyIntervention(state, event, rng) {
-  const eligible = (event.ids || population(state)).filter(id => CAN_APPLY[event.type](state, id));
-  const ids = event.ids ? eligible : pickRandom(eligible, event.n, rng);
+  const canApply = id => CAN_APPLY[event.type](state, id);
+  const ids = (event.ids || []).filter(canApply);
+  if (event.n > ids.length) {
+    const others = population(state).filter(id => canApply(id) && !ids.includes(id));
+    ids.push(...pickRandom(others, event.n - ids.length, rng));
+  }
   if (event.type === 'infect') seedInfections(state, rng, ids.length, ids);
   else if (event.type === 'vaccinate') for (const id of ids) state.status[id] = V;
   else for (const id of ids) state.masked[id] = event.type === 'mask' ? 1 : 0;

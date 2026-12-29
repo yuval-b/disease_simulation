@@ -60,7 +60,7 @@ export function makeBandChart(canvas) {
   opts.plugins.legend.labels.filter = item => item.text !== '_p10';
   const chart = new Chart(canvas, { type: 'line', data: { datasets: [] }, options: opts });
   return {
-    update({ key, band, days, runs, live, pinned }) {
+    update({ key, band, days, runs, live, pinned, from, to }) {
       const c = COLORS[key];
       const ds = [
         { label: '_p10', data: toXY(band[key].p10, days), borderWidth: 0, borderColor: 'transparent', pointHoverRadius: 0, decimals: 1 },
@@ -74,6 +74,7 @@ export function makeBandChart(canvas) {
       }));
       chart.data.datasets = ds;
       chart.options.scales.y.title.text = `${NAMES[key]} people`;
+      Object.assign(chart.options.scales.x, { min: from, max: to });
       chart.update();
     },
   };

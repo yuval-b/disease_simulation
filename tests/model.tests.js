@@ -129,6 +129,26 @@ export const tests = {
     assert(run.statusHistory[0][1] === I && run.statusHistory[0][2] === V, 'wrong people vaccinated');
   },
 
+  'random vaccination only picks healthy people'() {
+    const s = completeSession(20, 40);
+    s.events = [{ step: 20, type: 'vaccinate', n: 5 }];
+    for (let seed = 0; seed < 100; seed++) {
+      const { statusHistory, series } = runSimulation(s, P(), { seed });
+      const before = runSimulation(s, P(), { seed, events: [] }); // identical up to the vaccination
+      const got = ids(20).filter(id => statusHistory[20][id] === V);
+      assert(got.length === Math.min(5, before.series[20].S), `seed ${seed}: ${got.length} vaccinated`);
+      assert(got.every(id => before.statusHistory[20][id] === 0), `seed ${seed}: vaccinated somebody who was not healthy`);
+    }
+  },
+
+  'with ids and n, doses for infected people go to healthy people instead'() {
+    const s = completeSession(10, 2);
+    s.events = [{ step: 0, type: 'vaccinate', ids: [1, 2, 3], n: 3 }];
+    const run = runSimulation(s, P({ pContact: 0 }), { seed: 1, patientZero: [1] });
+    const status = run.statusHistory[0];
+    assert(status[1] === I && status[2] === V && status[3] === V && run.series[0].V === 3, 'expected 2, 3 and one other healthy person');
+  },
+
   'one mask cuts transmission by maskReduction, two masks cut it twice'() {
     const params = P({ pContact: 0.4, latentDays: 1000, infectiousDays: 1e9, maskReduction: 0.5 });
     const infectedInADay = masked => {
