@@ -91,33 +91,38 @@ export function listSessions() {
   return JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
 }
 
-// Returns null if it saved, or an error message (e.g. storage full).
+// Returns false if the browser's storage is full. Never deletes older sessions to make room.
 export function saveSession(session) {
-  const all = listSessions().filter(s => s.id !== session.id);
-  all.unshift(session);
-  while (all.length) {
-    try {
-      localStorage.setItem(SESSIONS_KEY, JSON.stringify(all));
-      return null;
-    } catch (e) {
-      if (all.length === 1) return 'Browser storage is full - use "Download session" to keep this one.';
-      all.pop(); // drop the oldest and try again
-    }
+  const all = listSessions();
+  const at = all.findIndex(s => s.id === session.id);
+  if (at >= 0) all[at] = session; else all.unshift(session);
+  try {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(all));
+    return true;
+  } catch (e) {
+    return false;
   }
-  return null;
 }
 
 export function deleteSession(id) {
   localStorage.setItem(SESSIONS_KEY, JSON.stringify(listSessions().filter(s => s.id !== id)));
 }
 
-export function downloadJson(obj, filename) {
-  const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+export function downloadSession(session) {
+  const filename = `${session.name.replace(/[^\w-]+/g, '_')}.json`;
+  const blob = new Blob([JSON.stringify(session)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Sessions published with the app: ?sim=best_school opens sessions/best_school.json.
+export async function fetchSharedSession(name) {
+  const res = await fetch(`sessions/${encodeURIComponent(name)}.json`);
+  if (!res.ok) throw new Error(`there is no shared simulation called "${name}"`);
+  return res.json();
 }
 
 export function validSession(s) {

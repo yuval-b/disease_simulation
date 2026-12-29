@@ -65,7 +65,7 @@ export class SerialGateway {
 export function parseLine(line) {
   const parts = line.split(',');
   switch (parts[0]) {
-    case 'G': return { type: 'ready' };
+    case 'G': return { type: 'ready', version: Number(parts[2]) || 1 };
     case 'H': return { type: 'hello', serial: parseInt(parts[1], 10) };
     case 'R': {
       const pairs = [];

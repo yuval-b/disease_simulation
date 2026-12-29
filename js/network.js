@@ -1,34 +1,36 @@
 // Who-met-whom network with the transmission tree, drawn with D3 (global d3 from vendor/d3.min.js).
 /* global d3 */
 import { COLORS, NAMES } from './charts.js';
+import { STATE_KEYS as KEYS, V } from './model.js';
 
-const KEYS = ['S', 'E', 'I', 'R'];
+const INK = '#e6eef3', SURFACE = '#111c26';
 
 export function makeNetwork(container, tooltip) {
   const width = 640, height = 440;
   const svg = d3.select(container).append('svg')
     .attr('viewBox', `0 0 ${width} ${height}`).attr('role', 'img')
-    .attr('aria-label', 'Contact network: circles are micro:bits, grey lines are time spent close together, dark arrows show who infected whom');
+    .attr('aria-label', 'Contact network: circles are micro:bits, grey lines are time spent close together, light arrows show who infected whom');
   svg.append('defs').append('marker')
     .attr('id', 'arrow').attr('viewBox', '0 0 10 10').attr('refX', 23).attr('refY', 5)
     .attr('markerWidth', 7).attr('markerHeight', 7).attr('orient', 'auto-start-reverse')
-    .append('path').attr('d', 'M0,0 L10,5 L0,10 z').attr('fill', '#191919');
+    .append('path').attr('d', 'M0,0 L10,5 L0,10 z').attr('fill', INK);
   const gContacts = svg.append('g');
   const gTree = svg.append('g');
   const gNodes = svg.append('g');
   let sim, nodes = [], nodeSel, treeSel, run = null, contactInfo = new Map();
 
-  function setNetwork(session, threshold) {
+  // thresholds: the contact threshold in force during each window
+  function setNetwork(session, thresholds) {
     // Count windows each pair spent within contact distance.
     const pairCount = new Map();
     const ids = new Set(session.startPresent || []);
-    for (const w of session.windows) {
+    session.windows.forEach((w, i) => {
       (w.present || []).forEach(id => ids.add(id));
       for (const [a, b, rssi] of w.edges) {
         ids.add(a); ids.add(b);
-        if (rssi >= threshold) pairCount.set(`${a}-${b}`, (pairCount.get(`${a}-${b}`) || 0) + 1);
+        if (rssi >= thresholds[i]) pairCount.set(`${a}-${b}`, (pairCount.get(`${a}-${b}`) || 0) + 1);
       }
-    }
+    });
     const old = new Map(nodes.map(n => [n.id, n]));
     nodes = [...ids].sort((a, b) => a - b).map(id => old.get(id) || { id });
     const links = [...pairCount].map(([k, count]) => { const [a, b] = k.split('-').map(Number); return { source: a, target: b, count }; });
@@ -38,13 +40,13 @@ export function makeNetwork(container, tooltip) {
     for (const l of links) for (const id of [l.source, l.target]) { const ci = contactInfo.get(id); ci.people++; ci.minutes += minutes(l.count); }
 
     gContacts.selectAll('line').data(links).join('line')
-      .attr('stroke', '#9c9c9c').attr('stroke-opacity', l => 0.15 + 0.6 * l.count / maxCount)
+      .attr('stroke', '#7f97a6').attr('stroke-opacity', l => 0.04 + 0.6 * (l.count / maxCount) ** 2) // faint for brief contacts, or 50 people become a solid blob
       .attr('stroke-width', l => 0.5 + 4 * Math.sqrt(l.count / maxCount));
 
     nodeSel = gNodes.selectAll('g.node').data(nodes, d => d.id).join(enter => {
       const g = enter.append('g').attr('class', 'node');
-      g.append('circle').attr('r', 13).attr('stroke', '#fff').attr('stroke-width', 2);
-      g.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em').attr('font-size', 11).attr('font-weight', 600).attr('fill', '#fff');
+      g.append('rect').attr('x', -13).attr('y', -13).attr('width', 26).attr('height', 26);
+      g.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em').attr('font-size', 12).attr('font-weight', 700).attr('fill', '#0a1219');
       return g;
     });
     nodeSel.select('text').text(d => d.id);
@@ -77,13 +79,14 @@ export function makeNetwork(container, tooltip) {
   function setRun(newRun, step) {
     run = newRun;
     const status = run.statusHistory[Math.min(step, run.statusHistory.length - 1)];
-    nodeSel?.select('circle')
-      .attr('fill', d => status[d.id] >= 0 ? COLORS[KEYS[status[d.id]]] : '#cccccc')
-      .attr('stroke', d => run.patientZero.includes(d.id) ? '#191919' : '#fff')
+    nodeSel?.select('rect')
+      .attr('rx', d => status[d.id] === V ? 4 : 13) // vaccinated people are squares, everyone else circles
+      .attr('fill', d => status[d.id] >= 0 ? COLORS[KEYS[status[d.id]]] : '#4a5c69')
+      .attr('stroke', d => run.patientZero.includes(d.id) ? INK : SURFACE)
       .attr('stroke-width', d => run.patientZero.includes(d.id) ? 3 : 2);
     const visible = run.transmissions.filter(t => t.step < step);
     treeSel = gTree.selectAll('line').data(visible, t => `${t.from}-${t.to}`).join('line')
-      .attr('stroke', '#191919').attr('stroke-width', 2).attr('marker-end', 'url(#arrow)');
+      .attr('stroke', INK).attr('stroke-width', 2).attr('marker-end', 'url(#arrow)');
     draw();
     currentStep = step;
   }

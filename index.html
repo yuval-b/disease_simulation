@@ -10,7 +10,7 @@
 </head>
 <body>
 <header>
-  <h1>micro:bit Outbreak</h1>
+  <h1><span id="logo"></span>micro:bit Outbreak</h1>
   <nav role="tablist">
     <button role="tab" data-tab="setup" aria-selected="true">1. Setup</button>
     <button role="tab" data-tab="live">2. Live</button>
@@ -31,6 +31,7 @@
         <button id="btn-disconnect" hidden>Disconnect</button>
       </div>
       <p id="serial-warning" class="warn" hidden>This browser can't talk to micro:bits over USB. Use Chrome or Edge on a laptop. Demo mode still works.</p>
+      <p id="gateway-old" class="warn" hidden>This gateway has an older program. Masks and vaccinations won't show on the micro:bits, and screens may stop updating with more than about 14 of them. Put the new gateway and player programs on (see the teacher guide).</p>
       <details>
         <summary>No micro:bits handy? Try demo mode</summary>
         <div class="row">
@@ -62,13 +63,15 @@
   </div>
 
   <div class="card">
-    <h2>Disease settings for the live game</h2>
-    <div id="params-live"></div>
+    <h2>Disease settings</h2>
+    <p class="muted">You can also change these on the Live tab while a game is running.</p>
+    <div id="params-setup"></div>
   </div>
 </section>
 
 <!-- ================= LIVE ================= -->
 <section id="tab-live" class="tab" hidden>
+  <label class="sim-name">Simulation name <input id="sim-name" type="text" maxlength="60" placeholder="e.g. Yuval testing in apartment"></label>
   <div class="row space controls">
     <div class="row">
       <button id="btn-start" class="primary">▶ Start outbreak</button>
@@ -88,15 +91,43 @@
     </div>
   </div>
   <p id="live-msg" class="msg" hidden></p>
+  <p id="died-out" class="msg" hidden>Nobody is infected any more, so the outbreak has died out. To start it again, use <b>Infect</b> under Interventions.</p>
 
   <div class="tiles" id="live-tiles"></div>
 
   <div class="grid-live">
-    <div class="card chart-card"><canvas id="live-chart" aria-label="Number of people in each group over time"></canvas></div>
+    <div>
+      <div class="card chart-card"><canvas id="live-chart" aria-label="Number of people in each group over time"></canvas></div>
+      <div class="card">
+        <h2>Interventions</h2>
+        <p id="who-random">For <input id="who-n" type="number" min="1" max="63" value="5" aria-label="How many people"> random people, or click squares under Everyone to choose who.</p>
+        <p id="who-picked" hidden>For <b id="who-ids"></b> <button id="btn-unpick">Clear choice</button></p>
+        <div class="row" id="interventions">
+          <button data-do="vaccinate" title="Protected for the rest of the simulation. Only works on healthy people.">Vaccinate</button>
+          <button data-do="mask" title="Cuts the chance of catching it or passing it on">Put masks on</button>
+          <button data-do="unmask">Take masks off</button>
+          <button data-do="infect" title="Makes healthy people infectious, for example to restart an outbreak">Infect</button>
+        </div>
+        <p id="intervention-result" class="muted" role="status"></p>
+      </div>
+    </div>
     <div class="card">
       <h2>Everyone</h2>
       <div id="live-grid" class="dev-grid small"></div>
-      <p class="muted legend-note">Each square is a micro:bit. The thick outline marks patient zero.</p>
+      <p class="muted legend-note">The small number is how many people were close enough for the disease to spread in the last 5 seconds. A white outline marks patient zero.</p>
+      <p id="contact-summary" class="legend-note"></p>
+    </div>
+  </div>
+
+  <div class="grid-live">
+    <div class="card">
+      <h2>Change the disease</h2>
+      <p class="muted">Changes take effect straight away and are saved with the game.</p>
+      <div id="params-live"></div>
+    </div>
+    <div class="card">
+      <h2>What has changed so far</h2>
+      <ul id="event-log" class="event-log"></ul>
     </div>
   </div>
 </section>
@@ -105,8 +136,12 @@
 <section id="tab-whatif" class="tab" hidden>
   <div class="grid-whatif">
     <div class="card">
-      <h2>Session</h2>
-      <select id="session-select"></select>
+      <h2>Simulation</h2>
+      <select id="session-select" aria-label="Saved simulation"></select>
+      <div class="row">
+        <input id="session-name" type="text" maxlength="60" aria-label="Simulation name">
+        <button id="btn-rename">Rename</button>
+      </div>
       <div class="row">
         <label class="filebtn">Open file… <input id="session-file" type="file" accept=".json,application/json" hidden></label>
         <button id="btn-download">Download</button>
@@ -114,7 +149,21 @@
       </div>
       <p id="session-info" class="muted"></p>
       <h2>Change the disease</h2>
+      <p class="muted">Under each setting is what it was in the live game; click that to go back to it. Settings you leave alone follow the live game, including changes made part-way through.</p>
       <div id="params-replay"></div>
+      <h2>Interventions</h2>
+      <ul id="scenario" class="event-log"></ul>
+      <div class="row add-intervention">
+        <select id="add-type" aria-label="Intervention">
+          <option value="vaccinate">Vaccinate</option>
+          <option value="mask">Put masks on</option>
+          <option value="unmask">Take masks off</option>
+          <option value="infect">Infect</option>
+        </select>
+        <input id="add-n" type="number" min="1" max="63" value="5" aria-label="How many people"> people
+        on day <input id="add-day" type="number" min="0" step="0.5" value="0" aria-label="Day">
+        <button id="btn-add">Add</button>
+      </div>
       <div class="row">
         <label>Runs <input id="runs" type="number" min="1" max="1000" value="200"></label>
         <label class="check"><input id="keep-p0" type="checkbox"> Same patient zero as live</label>
@@ -136,6 +185,7 @@
               <button data-key="E" role="radio" aria-checked="false">Exposed</button>
               <button data-key="I" role="radio" aria-checked="true">Infectious</button>
               <button data-key="R" role="radio" aria-checked="false">Recovered</button>
+              <button data-key="V" role="radio" aria-checked="false" hidden>Vaccinated</button>
             </div>
           </div>
           <div class="row">
@@ -164,7 +214,7 @@
           <input id="net-step" type="range" min="0" max="0" value="0" aria-label="Time">
           <span id="net-day" class="muted">Day 0</span>
         </div>
-        <p class="muted">Grey lines: time spent close together (thicker means longer). Black arrows: who infected whom. Drag circles to untangle.</p>
+        <p class="muted">Grey lines: time spent close together (thicker means longer). White arrows: who infected whom. Squares are vaccinated people. Drag to untangle.</p>
       </div>
     </div>
   </div>

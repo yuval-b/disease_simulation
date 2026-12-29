@@ -1,6 +1,7 @@
 // Engine tests. Open tests/index.html in a browser (served over http) to run them.
-import { DEFAULT_PARAMS, runSimulation, makeRng, createState, addPeople, stepWindow, I, R } from '../js/model.js';
+import { DEFAULT_PARAMS, runSimulation, makeRng, createState, addPeople, stepWindow, I, R, V } from '../js/model.js';
 import { runEnsemble } from '../js/replay.js';
+import { LiveGame } from '../js/live.js';
 
 const ids = n => Array.from({ length: n }, (_, k) => k + 1);
 
@@ -95,6 +96,95 @@ export const tests = {
       assert(ens.band.I.p10[i] <= ens.band.I.p50[i] && ens.band.I.p50[i] <= ens.band.I.p90[i], `band out of order at ${i}`);
     }
     assert(ens.stats.population === 15, 'wrong population');
+  },
+
+  'two people who never move get a fresh chance of infection every day'() {
+    // Same two people, same signal, all the time. Patient zero never recovers.
+    const params = P({ pContact: 0.3, latentDays: 1000, infectiousDays: 1e9 });
+    const s = completeSession(2, 60); // 5 days of 12 windows
+    const runs = 4000;
+    const infectedBy = [0, 0, 0, 0, 0, 0];
+    for (let k = 0; k < runs; k++) {
+      const { series } = runSimulation(s, params, { seed: k });
+      for (let day = 1; day <= 5; day++) if (series[day * 12].S === 0) infectedBy[day]++;
+    }
+    for (let day = 1; day <= 5; day++) {
+      const expected = 1 - 0.7 ** day, got = infectedBy[day] / runs;
+      assert(Math.abs(got - expected) < 0.03, `by day ${day}: ${got.toFixed(3)} infected, expected ${expected.toFixed(3)}`);
+    }
+  },
+
+  'vaccinated people never catch it'() {
+    const s = completeSession(20, 300);
+    s.events = [{ step: 0, type: 'vaccinate', ids: [2, 3, 4, 5] }];
+    const run = runSimulation(s, P({ model: 'SEIRS', pContact: 0.99, infectiousDays: 10 }), { seed: 2, patientZero: [1] });
+    for (const status of run.statusHistory) for (const id of [2, 3, 4, 5]) assert(status[id] === V, `${id} lost its protection`);
+    assert(run.series.at(-1).S < 16, 'nobody else was infected, so this test shows nothing');
+  },
+
+  'vaccinating skips people who are already infected'() {
+    const s = completeSession(5, 5);
+    s.events = [{ step: 0, type: 'vaccinate', ids: [1, 2] }];
+    const run = runSimulation(s, P({ pContact: 0 }), { seed: 1, patientZero: [1] });
+    assert(run.statusHistory[0][1] === I && run.statusHistory[0][2] === V, 'wrong people vaccinated');
+  },
+
+  'one mask cuts transmission by maskReduction, two masks cut it twice'() {
+    const params = P({ pContact: 0.4, latentDays: 1000, infectiousDays: 1e9, maskReduction: 0.5 });
+    const infectedInADay = masked => {
+      const s = completeSession(2, 12);
+      s.events = masked.length ? [{ step: 0, type: 'mask', ids: masked }] : [];
+      let n = 0;
+      for (let k = 0; k < 6000; k++) if (runSimulation(s, params, { seed: k, patientZero: [1] }).series[12].S === 0) n++;
+      return n / 6000;
+    };
+    for (const [masked, expected] of [[[], 0.4], [[1], 0.2], [[2], 0.2], [[1, 2], 0.1]]) {
+      const got = infectedInADay(masked);
+      assert(Math.abs(got - expected) < 0.025, `masks on [${masked}]: ${got.toFixed(3)} infected, expected ${expected}`);
+    }
+  },
+
+  're-seeding restarts an outbreak that died out'() {
+    const s = completeSession(10, 400);
+    s.events = [{ step: 200, type: 'params', changes: { pContact: 0.9 } }, { step: 200, type: 'infect', n: 2 }];
+    const run = runSimulation(s, P({ pContact: 0 }), { seed: 4 });
+    assert(run.series[199].E + run.series[199].I === 0, 'the outbreak had not died out');
+    assert(run.series[200].I === 2, 'expected 2 new cases');
+    assert(run.series.at(-1).S < 7, 'the new cases did not spread');
+  },
+
+  'settings changed part-way apply only from then on'() {
+    const s = completeSession(20, 100);
+    s.events = [{ step: 50, type: 'params', changes: { pContact: 0.9, secondsPerDay: 30 } }];
+    const run = runSimulation(s, P({ pContact: 0, infectiousDays: 1000 }), { seed: 6 });
+    assert(run.series[50].S === 19 && run.series.at(-1).S < 19, 'pContact changed at the wrong time');
+    const day = 50 * 5 / 60 + 50 * 5 / 30;
+    assert(Math.abs(run.days.at(-1) - day) < 1e-6, `ended on day ${run.days.at(-1)}, expected ${day}`);
+  },
+
+  'events can be timed by day'() {
+    const s = completeSession(10, 60);
+    const run = runSimulation(s, P({ pContact: 0 }), { seed: 1, events: [{ day: 2, type: 'vaccinate', n: 3 }] });
+    assert(run.series[23].V === 0 && run.series[24].V === 3, 'vaccinated on the wrong day');
+  },
+
+  'a live game with changes is replayed exactly'() {
+    const n = 25, edges = completeSession(n, 1).windows[0].edges;
+    const game = new LiveGame({ params: P({ model: 'SEIRS', pContact: 0.4 }), startPresent: ids(n) });
+    for (let i = 0; i < 200; i++) {
+      if (i === 20) game.changeParam('pContact', 0.8);
+      if (i === 30) game.intervene('vaccinate', { n: 5 });
+      if (i === 40) { game.intervene('mask', { n: 10 }); game.changeParam('secondsPerDay', 45); }
+      if (i === 90) game.intervene('unmask', { n: 4 });
+      if (i === 120) game.intervene('infect', { n: 3 });
+      game.recorder.addReport(1, []);
+      for (const [a, b, rssi] of edges) if ((a * b + i) % 3 === 0) game.recorder.addReport(a, [[b, rssi]]);
+      game.tick();
+    }
+    const saved = JSON.parse(JSON.stringify(game.toSession('test')));
+    const replay = runSimulation(saved, saved.params, { seed: saved.seed });
+    assert(JSON.stringify(replay.series) === JSON.stringify(game.series), 'the replay differs from the live game');
+    assert(JSON.stringify(replay.days) === JSON.stringify(game.days), 'the days differ');
   },
 };
 

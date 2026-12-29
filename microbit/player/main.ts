@@ -5,7 +5,8 @@
 //   2. beacons its number about once a second,
 //   3. remembers the strongest signal heard from each other player,
 //   4. every 5 seconds reports who it heard (REPORT) to the gateway, then forgets,
-//   5. shows its disease state, as broadcast by the app (STATE).
+//   5. shows its disease state, and whether it is vaccinated or wearing a mask,
+//      as broadcast by the app (STATE and FLAGS).
 // Button A scrolls this micro:bit's number.
 
 // ---- Settings (must match the gateway) ----
@@ -22,6 +23,7 @@ const T_BEACON = 3
 const T_REPORT = 4
 const T_STATE = 5
 const T_RENUMBER = 6
+const T_FLAGS = 7
 
 // ---- Display modes (chosen in the app) ----
 const MODE_SHOW = 0
@@ -32,10 +34,12 @@ const mySerial = control.deviceSerialNumber()
 let myId = 0
 let seq = 0
 let diseaseState = 0        // 0 S, 1 E, 2 I, 3 R
+let vaccinated = false
+let masked = false
 let displayMode = MODE_SHOW
 let running = false
 let busyScrolling = false
-let heartbeat = false
+let blink = false
 
 // Strongest RSSI heard from each id during the current report window (0 = not heard)
 let heard: number[] = []
@@ -84,6 +88,21 @@ const imgR = images.createImage(`
     . # . . .
     `)
 
+const imgVaccinated = images.createImage(`
+    # # # # #
+    # . . . #
+    # . . . #
+    . # . # .
+    . . # . .
+    `)
+const imgMask = images.createImage(`
+    . . . . .
+    # # # # #
+    . # # # .
+    . # # # .
+    . . . . .
+    `)
+
 radio.setGroup(RADIO_GROUP)
 radio.setTransmitPower(7)
 
@@ -108,14 +127,25 @@ radio.onReceivedBuffer(function (buf: Buffer) {
         displayMode = buf[1]
         running = (buf[2] & 1) == 1
         if (myId > 0) {
-            const idx = myId - 1
-            const byteIndex = 3 + (idx >> 2)
-            if (byteIndex < buf.length) diseaseState = (buf[byteIndex] >> ((idx & 3) * 2)) & 3
+            const v = myTwoBits(buf, 3)
+            if (v >= 0) diseaseState = v
         }
+    } else if (type == T_FLAGS) {
+        const v = myId > 0 ? myTwoBits(buf, 1) : 0
+        vaccinated = v == 1 || v == 3
+        masked = v == 2 || v == 3
     } else if (type == T_RENUMBER) {
         myId = 0
     }
 })
+
+// This player's 2-bit value in a packet that has `header` bytes before the values, or -1 if it isn't there.
+function myTwoBits(buf: Buffer, header: number): number {
+    const idx = myId - 1
+    const byteIndex = header + (idx >> 2)
+    if (byteIndex >= buf.length) return -1
+    return (buf[byteIndex] >> ((idx & 3) * 2)) & 3
+}
 
 function showMyNumber() {
     busyScrolling = true
@@ -187,14 +217,18 @@ basic.forever(function () {
         basic.pause(100)
         return
     }
+    blink = !blink
     if (myId == 0) {
         imgNoId.showImage(0, 0)
     } else if (!running) {
         imgReady.showImage(0, 0)
     } else if (displayMode == MODE_HIDDEN) {
         basic.clearScreen()
-        heartbeat = !heartbeat
-        if (heartbeat) led.plot(4, 4)
+        if (blink) led.plot(4, 4)
+    } else if (masked && blink) {
+        imgMask.showImage(0, 0)     // takes turns with the state below
+    } else if (vaccinated) {
+        imgVaccinated.showImage(0, 0)
     } else {
         let s = diseaseState
         if (displayMode == MODE_SYMPTOMS && s == 1) s = 0   // exposed looks healthy

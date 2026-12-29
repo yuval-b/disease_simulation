@@ -32,7 +32,7 @@ export class DemoGateway {
       reportPhase: Math.random() * WINDOW_SEC,
     }));
     this.walkers.forEach(w => this.pickTarget(w));
-    setTimeout(() => this.onLine('G,READY'), 100);
+    setTimeout(() => this.onLine('G,READY,2'), 100);
 
     const every = (ms, fn) => this.timers.push(setInterval(fn, ms / SPEED));
     every(2000, () => this.walkers.filter(w => !w.id).forEach(w => this.onLine(`H,${w.serial}`)));
@@ -84,7 +84,7 @@ export class DemoGateway {
 
   send(line) {
     const [cmd, a, b] = line.split(',');
-    if (cmd === 'P') setTimeout(() => this.onLine('G,READY'), 50);
+    if (cmd === 'P') setTimeout(() => this.onLine('G,READY,2'), 50);
     if (cmd === 'A') { const w = this.walkers.find(w => w.serial === Number(a)); if (w) w.id = Number(b); }
     if (cmd === 'N') this.walkers.forEach(w => { w.id = 0; });
     return Promise.resolve();

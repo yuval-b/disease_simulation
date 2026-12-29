@@ -1,5 +1,5 @@
 // Many stochastic runs on one recorded network, summarised as median + 10–90 % band.
-import { runSimulation, population, everInfected } from './model.js';
+import { runSimulation, population, everInfected, STATE_KEYS } from './model.js';
 
 export function quantile(sorted, q) {
   if (!sorted.length) return NaN;
@@ -9,11 +9,10 @@ export function quantile(sorted, q) {
 }
 
 // Summary numbers for a single run.
-export function runStats(run, session, params) {
+export function runStats(run) {
   const pop = population(run.state).length;
   let peakI = 0, peakStep = 0;
   run.series.forEach((c, i) => { if (c.I > peakI) { peakI = c.I; peakStep = i; } });
-  const dayOf = step => step * session.windowSec / params.secondsPerDay;
 
   // How many people the starting case(s) passed it on to: the classroom version of R0.
   const fromPatientZero = run.patientZero.length
@@ -25,24 +24,24 @@ export function runStats(run, session, params) {
     everInfected: everInfected(run.state),
     totalInfections: run.state.infections,
     peakI,
-    peakDay: dayOf(peakStep),
+    peakDay: run.days[peakStep],
     fromPatientZero,
   };
 }
 
-// opts: { runs, firstSeed, patientZero: [ids] | null }
+// opts: { runs, firstSeed, patientZero: [ids] | null, events }
 export function runEnsemble(session, params, opts = {}) {
   const runs = opts.runs ?? 200;
   const firstSeed = opts.firstSeed ?? 1;
   const results = [];
   for (let k = 0; k < runs; k++) {
-    const run = runSimulation(session, params, { seed: firstSeed + k, patientZero: opts.patientZero || null });
-    results.push({ run, stats: runStats(run, session, params) });
+    const run = runSimulation(session, params, { seed: firstSeed + k, patientZero: opts.patientZero || null, events: opts.events });
+    results.push({ run, stats: runStats(run) });
   }
 
   const steps = session.windows.length + 1;
   const band = {};
-  for (const key of ['S', 'E', 'I', 'R']) {
+  for (const key of STATE_KEYS) {
     band[key] = { p10: [], p50: [], p90: [] };
     for (let i = 0; i < steps; i++) {
       const vals = results.map(r => r.run.series[i][key]).sort((a, b) => a - b);
@@ -58,6 +57,7 @@ export function runEnsemble(session, params, opts = {}) {
   };
   return {
     band,
+    days: results[0]?.run.days,
     stats: {
       everInfected: summarise('everInfected'),
       totalInfections: summarise('totalInfections'),
@@ -65,8 +65,8 @@ export function runEnsemble(session, params, opts = {}) {
       peakDay: summarise('peakDay'),
       fromPatientZero: summarise('fromPatientZero'),
       population: results[0]?.stats.population ?? 0,
-      // Share of runs where the outbreak fizzled out (no-one beyond the starting cases got infected).
-      fizzled: results.filter(r => r.stats.everInfected <= params.initialInfected).length / runs,
+      // Share of runs where the outbreak fizzled out (nobody caught it from anyone else).
+      fizzled: results.filter(r => r.run.state.infections === r.run.state.seeded).length / runs,
     },
     example: results[0]?.run,
   };
